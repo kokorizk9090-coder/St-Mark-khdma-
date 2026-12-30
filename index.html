@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1d4e74">
+<title>خدمتي</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.png">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f3f6f8;color:#16273a;font:16px/1.7 Tahoma,sans-serif}
+main{max-width:640px;margin:auto;padding:14px}
+h1{margin:0;border-bottom:3px solid #a8791b;color:#1d4e74}
+button{font:inherit;border:1px solid #1d4e74;background:#1d4e74;color:#fff;border-radius:8px;padding:8px 14px;margin:6px 0 0 6px}
+input,textarea,select{width:100%;font:inherit;background:#fff;color:#16273a;border:1px solid #d8e0e7;border-radius:8px;padding:8px}
+input[type=checkbox]{width:20px;height:20px}
+label{display:block;margin-top:8px}
+.card{background:#fff;border:1px solid #d8e0e7;border-radius:10px;padding:10px 12px;margin:8px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+#msg{color:#8a5a00}
+</style>
+</head>
+<body>
+<main><h1>خدمتي</h1><div id="msg" role="status">جاري التحميل…</div><div id="view"></div></main>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+firebase.initializeApp({apiKey:"AIzaSyDccCR8Gs-xgiJihJhPsRr1Dg2FWBBRQwI",authDomain:"khedmety-st-mark.firebaseapp.com",projectId:"khedmety-st-mark",storageBucket:"khedmety-st-mark.firebasestorage.app",messagingSenderId:"4809911726",appId:"1:4809911726:web:aa39eebcde1f0122ee6c3f"});
+const auth=firebase.auth(),db=firebase.firestore(),view=document.getElementById('view'),msg=document.getElementById('msg');
+let uid,me;
+const say=t=>msg.textContent=t||'';
+const add=(tag,text,box=view,cls)=>{const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;box.append(e);return e};
+const btn=(t,f,box=view)=>{const b=add('button',t,box);b.onclick=async()=>{b.disabled=true;say();try{await f()}catch(e){say('حصلت مشكلة: '+(e.code||e.message))}b.disabled=false};return b};
+const field=(label,value,type='text',box=view)=>{const l=add('label',label,box),i=add(type==='area'?'textarea':'input','',l);if(type!=='area')i.type=type;i.value=value||'';return i};
+const all=async q=>(await q.get()).docs.map(d=>({id:d.id,...d.data()}));
+const clear=()=>{view.replaceChildren();say()};
+
+function login(){
+  clear();
+  const email=field('الإيميل','','email'),pass=field('كلمة السر (6 حروف على الأقل)','','password');
+  btn('دخول',()=>auth.signInWithEmailAndPassword(email.value,pass.value));
+  btn('حساب جديد',()=>auth.createUserWithEmailAndPassword(email.value,pass.value));
+  btn('نسيت كلمة السر',async()=>{await auth.sendPasswordResetEmail(email.value);say('بعتنالك رابط على الإيميل')});
+}
+function profile(){
+  clear();
+  const p=me||{};
+  const name=field('الاسم',p.name),phone=field('التليفون',p.phone,'tel'),address=field('العنوان',p.address),birth=field('تاريخ الميلاد',p.birth,'date');
+  let role;
+  if(!me){role=add('select','',add('label','أنا'));[['kid','مخدوم'],['servant','خادم']].forEach(([v,t])=>add('option',t,role).value=v)}
+  btn('حفظ',async()=>{
+    if(!name.value.trim())return say('اكتب الاسم');
+    const d={name:name.value.trim(),phone:phone.value,address:address.value,birth:birth.value};
+    const ref=db.doc('users/'+uid);
+    if(me)await ref.update(d);else await ref.set({...d,role:role.value,approved:false,admin:false});
+    await start();
+  });
+  if(me)btn('رجوع',home);
+  btn('خروج',()=>auth.signOut());
+}
+const isServant=()=>me.admin||(me.role==='servant'&&me.approved);
+async function start(){
+  const s=await db.doc('users/'+uid).get();
+  me=s.exists?s.data():null;
+  if(!me)return profile();
+  await home();
+}
+async function home(){
+  clear();
+  add('h3','أهلاً '+me.name);
+  if(isServant()){btn('المخدومين',people);btn('الدروس',lessons);btn('درس جديد',()=>lessonForm())}
+  else if(me.role==='servant')add('div','طلبك كخادم مستني موافقة المسؤول',view,'card');
+  btn('بياناتي',profile);btn('خروج',()=>auth.signOut());
+  if(me.role==='kid'&&!me.admin)await history(uid);
+}
+async function history(id){
+  const [ls,rs]=await Promise.all([all(db.collection('lessons').orderBy('date','desc')),all(db.collection('records').where('uid','==',id))]);
+  add('h3',`سجل الدروس (حضر ${rs.filter(r=>r.here).length} من ${ls.length})`);
+  ls.forEach(l=>{
+    const r=rs.find(r=>r.lesson===l.id)||{};
+    add('div',[`${l.title} (${l.date})`,r.here?'حاضر':'غايب',l.verse,l.body,...l.questions.map((q,i)=>`س: ${q}\nج: ${r.answers?.[i]||'لم تُسجل'}`),r.note].filter(Boolean).join('\n'),view,'card');
+  });
+}
+async function people(){
+  const users=await all(db.collection('users'));
+  clear();btn('رجوع',home);
+  users.sort((a,b)=>a.name.localeCompare(b.name,'ar')).forEach(u=>{
+    const c=add('div',`${u.name} (${u.role==='kid'?'مخدوم':'خادم'})\n${u.phone||''}`,view,'card');add('br','',c);
+    if(u.role==='kid')btn('الملف والافتقاد',()=>person(u),c);
+    else if(me.admin&&u.id!==uid)btn(u.approved?'إلغاء الموافقة':'موافقة',async()=>{await db.doc('users/'+u.id).update({approved:!u.approved});await people()},c);
+  });
+}
+async function person(u){
+  const f=(await db.doc('followups/'+u.id).get()).data()||{};
+  clear();btn('رجوع',people);
+  add('div',[u.name,u.phone,u.address,u.birth].filter(Boolean).join('\n'),view,'card');
+  const visit=field('تاريخ آخر افتقاد',f.visit,'date'),notes=field('ملاحظات الافتقاد (للخدام بس)',f.notes,'area');
+  btn('حفظ الافتقاد',async()=>{await db.doc('followups/'+u.id).set({visit:visit.value,notes:notes.value});say('اتحفظ')});
+  await history(u.id);
+}
+async function lessons(){
+  const ls=await all(db.collection('lessons').orderBy('date','desc'));
+  clear();btn('رجوع',home);
+  ls.forEach(l=>{const c=add('div',`${l.title} (${l.date})\n`,view,'card');btn('فتح',()=>lessonForm(l),c)});
+}
+async function lessonForm(l={questions:[]}){
+  const ref=l.id?db.doc('lessons/'+l.id):db.collection('lessons').doc();
+  const [users,recs]=await Promise.all([all(db.collection('users').where('role','==','kid')),all(db.collection('records').where('lesson','==',ref.id))]);
+  clear();btn('رجوع',home);
+  const title=field('عنوان الدرس',l.title),date=field('التاريخ',l.date||new Date().toLocaleDateString('en-CA'),'date'),verse=field('الآية',l.verse),body=field('ملخص الدرس',l.body,'area'),qs=field('الأسئلة (كل سؤال في سطر)',l.questions.join('\n'),'area');
+  const box=add('div');let inputs={},shown=l.questions;
+  const current=()=>Object.fromEntries(Object.entries(inputs).map(([k,x])=>[k,{here:x.here.checked,answers:x.answers.map(a=>a.value),note:x.note.value}]));
+  const draw=vals=>{
+    const q=qs.value.split('\n').map(s=>s.trim()).filter(Boolean);
+    box.replaceChildren();
+    users.forEach(u=>{
+      const v=vals[u.id]||{},c=add('div','',box,'card'),here=field(u.name+' حاضر','','checkbox',c);
+      here.checked=!!v.here;
+      inputs[u.id]={here,answers:q.map(t=>field(t,v.answers?.[shown.indexOf(t)],'text',c)),note:field('ملاحظة (المخدوم بيشوفها)',v.note,'text',c)};
+    });
+    shown=q;
+  };
+  draw(Object.fromEntries(recs.map(r=>[r.uid,r])));
+  qs.onchange=()=>draw(current());
+  btn('حفظ الدرس',async()=>{
+    if(!title.value.trim()||!date.value)return say('اكتب العنوان والتاريخ');
+    draw(current());
+    const batch=db.batch();
+    batch.set(ref,{title:title.value.trim(),date:date.value,verse:verse.value,body:body.value,questions:shown});
+    for(const [id,r] of Object.entries(current()))batch.set(db.doc(`records/${ref.id}_${id}`),{...r,uid:id,lesson:ref.id});
+    await batch.commit();await home();say('الدرس اتحفظ');
+  });
+}
+auth.onAuthStateChanged(async u=>{
+  if(!u)return login();
+  uid=u.uid;clear();
+  try{await start()}catch(e){say('مش قادر أحمّل البيانات: '+(e.code||e.message));btn('خروج',()=>auth.signOut())}
+});
+</script>
+</body>
+</html>
