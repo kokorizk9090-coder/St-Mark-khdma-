@@ -339,5 +339,54 @@ auth.onAuthStateChanged(async u=>{
   catch(e){say('مش قادر أحمّل البيانات: '+(e.code||e.message));btn('خروج',()=>auth.signOut())}
   await wait;document.getElementById('splash').style.display='none';
 });
+// إضافة: مربعات + أكتر من حساب على نفس الرقم
+add('style',`.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:10px 0}
+.grid button{margin:0;min-height:140px;border-radius:20px;background:#17213f;color:#fff;border:1px solid #b8860b;font-size:18px;white-space:pre-line}
+.grid button::first-line{font-size:46px}`,document.head);
+const icons={'الفصول':'🏫','الطلبات والأعضاء':'👥','مخدومين فصلي':'👥','الدروس':'📖','درس جديد':'📝','آية الأسبوع':'✨','طلبات الصلاة':'🙏','بياناتي':'👤','الأسئلة':'❓','حسابي':'👤'};
+const oldHome=home;
+home=async()=>{
+  await oldHome();
+  const list=[...view.children].filter(b=>b.tagName==='BUTTON'&&icons[b.textContent]);
+  if(!list.length)return;
+  const g=document.createElement('div');g.className='grid';list[0].before(g);
+  list.forEach(b=>{b.className='';b.textContent=icons[b.textContent]+'\n'+b.textContent;g.append(b)});
+};
+tab='';
+const oldKid=kidHome;
+kidHome=async()=>{
+  if(tab){
+    await oldKid();
+    document.querySelector('nav')?.remove();
+    const b=back(async()=>{tab='';await home()});view.prepend(b);
+    return;
+  }
+  clear();add('h3','فصل '+className(me.classId));
+  const g=add('div','',view,'grid');
+  ['الدروس','الأسئلة','حسابي'].forEach(n=>btn(icons[n]+'\n'+n,async()=>{tab=n;await home()},g));
+};
+const clean=n=>n.trim().split(/\s+/)[0].replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي');
+const altEmail=(e,n)=>e.replace('@','.'+[...clean(n)].map(c=>c.charCodeAt(0).toString(36)).join('')+'@');
+let childName;
+const oldLogin=login;
+login=()=>{
+  oldLogin();
+  const card=view.querySelector('.card');
+  childName=field('الاسم الأول للطفل (بس لو الرقم عليه أكتر من حساب)','','text',card);
+  card.children[0].after(childName.parentElement);
+};
+const create=auth.createUserWithEmailAndPassword.bind(auth),enter=auth.signInWithEmailAndPassword.bind(auth);
+auth.createUserWithEmailAndPassword=async(e,p)=>{
+  try{return await create(e,p)}
+  catch(x){
+    if(x.code!=='auth/email-already-in-use'||!e.endsWith('@khedmety.app'))throw x;
+    return create(altEmail(e,view.querySelector('input').value),p);
+  }
+};
+auth.signInWithEmailAndPassword=async(e,p)=>{
+  const n=childName?.value.trim();
+  if(n&&e.endsWith('@khedmety.app')){try{return await enter(altEmail(e,n),p)}catch(x){}}
+  return enter(e,p);
+};
 </script>
 </body>
