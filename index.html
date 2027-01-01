@@ -388,5 +388,21 @@ auth.signInWithEmailAndPassword=async(e,p)=>{
   if(n&&e.endsWith('@khedmety.app')){try{return await enter(altEmail(e,n),p)}catch(x){}}
   return enter(e,p);
 };
+const nth=(e,k)=>k>1?e.replace('@','.'+k+'@'):e;
+auth.createUserWithEmailAndPassword=async(e,p)=>{
+  const list=[e];
+  if(e.endsWith('@khedmety.app')){const a=altEmail(e,view.querySelector('input').value);for(let k=1;k<=9;k++)list.push(nth(a,k))}
+  let err;
+  for(const m of list){try{return await create(m,p)}catch(x){err=x;if(x.code!=='auth/email-already-in-use')throw x}}
+  throw err;
+};
+auth.signInWithEmailAndPassword=async(e,p)=>{
+  const n=childName?.value.trim(),list=[];
+  if(n&&e.endsWith('@khedmety.app')){const a=altEmail(e,n);for(let k=1;k<=9;k++)list.push(nth(a,k))}
+  list.push(e);
+  let err;
+  for(const m of list){try{return await enter(m,p)}catch(x){err=x}}
+  throw err;
+};
 </script>
 </body>
