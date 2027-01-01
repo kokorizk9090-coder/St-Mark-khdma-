@@ -404,5 +404,13 @@ auth.signInWithEmailAndPassword=async(e,p)=>{
   for(const m of list){try{return await enter(m,p)}catch(x){err=x}}
   throw err;
 };
+const clearLogin=login;
+login=()=>{
+  clearLogin();
+  const card=view.querySelector('.card');
+  card.children[0].firstChild.textContent='رقم الموبايل (أو إيميل المسؤول)';
+  childName.parentElement.firstChild.textContent='لو الرقم عليه أكتر من حساب بس: اكتب الاسم الأول (غير كده سيبها فاضية)';
+  [...card.children].find(b=>b.textContent.startsWith('دخول')).before(childName.parentElement);
+};
 </script>
 </body>
