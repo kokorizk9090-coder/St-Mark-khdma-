@@ -332,4 +332,12 @@ async function lessonForm(l={questions:[]}){
     await batch.commit();await home();say('الدرس اتحفظ');
   });
 }
-const wait=new Promis
+const wait=new Promise(r=>setTimeout(r,2000));
+auth.onAuthStateChanged(async u=>{
+  uid=u?.uid;
+  try{if(!registering){await loadClasses().catch(()=>{});if(u)await start();else login()}}
+  catch(e){say('مش قادر أحمّل البيانات: '+(e.code||e.message));btn('خروج',()=>auth.signOut())}
+  await wait;document.getElementById('splash').style.display='none';
+});
+</script>
+</body>
