@@ -135,3 +135,4 @@ home=async()=>{
   if(me.role==='parent')await parentDash();else if(me.role==='amin')await aminDash();
 };
 if(me&&uid)home();
+add('style','html,body{overflow-x:hidden}main{width:100%}.tiles{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.tiles button{min-width:0;width:100%}',document.head);
