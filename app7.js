@@ -77,3 +77,33 @@ dash=async()=>{await dash7();extra('✉️','رسالة لأشخاص',direct);if
 const priestDash7=priestDash;
 priestDash=async()=>{await priestDash7();const b=[...view.querySelectorAll('.tiles button')].find(b=>b.textContent.includes('متابعة الافتقاد'));if(b)b.onclick=asBoss(follow)};
 setTimeout(()=>{if(me&&uid)home()},6500);
+// إضافة 11: كل أب كاهن بمواعيده ومكانه، والمخدوم يختار
+const when=s=>s.at.replace('T',' ')+(s.place?'\n📍 '+s.place:'')+(s.priest?'\n⛪ '+s.priest:'');
+const byAt=(a,b)=>a.at.localeCompare(b.at);
+confessAdmin=async()=>{
+  const slots=(await all(col('slots'))).sort(byAt),books=await all(col('bookings'));
+  clear();back(home);add('h3','🕯️ مواعيد الاعتراف');
+  const who=field('اسم الأب الكاهن',isPriest()?me.name:''),at=field('اليوم والساعة','','datetime-local'),place=field('المكان');
+  btn('إضافة ميعاد فاضي',async()=>{if(!who.value.trim()||!at.value)return say('اكتب اسم أبونا والميعاد');await col('slots').add({priest:who.value.trim(),at:at.value,place:place.value.trim()});await confessAdmin()});
+  slots.filter(s=>!isPriest()||me.admin||s.priest===me.name).forEach(s=>{
+    const b=books.find(b=>b.id===s.id),c=add('div',when(s)+'\n'+(b?'👤 '+b.name:'🟢 فاضي'),view,'card');
+    if(b)danger('إلغاء الحجز',async()=>{await db.doc('bookings/'+s.id).delete();await confessAdmin()},c);
+    danger('حذف الميعاد',async()=>{if(b)await db.doc('bookings/'+s.id).delete();await db.doc('slots/'+s.id).delete();await confessAdmin()},c);
+  });
+};
+book=async()=>{
+  const slots=(await all(col('slots'))).filter(s=>s.at.slice(0,10)>=today()).sort(byAt);
+  const own=await all(col('bookings').where('uid','==',uid));
+  clear();back(home);add('h3','🕯️ حجز اعتراف');
+  const pick=select('اختار أبونا',[['','كل الآباء'],...[...new Set(slots.map(s=>s.priest).filter(Boolean))].map(n=>[n,n])]),box=add('div');
+  const draw=()=>{
+    box.replaceChildren();
+    const list=slots.filter(s=>!pick.value||s.priest===pick.value);
+    if(!list.length)add('div','لسه مفيش مواعيد',box,'card');
+    list.forEach(s=>{const c=add('div',when(s),box,'card');
+      if(own.some(b=>b.id===s.id))danger('إلغاء حجزي',async()=>{await db.doc('bookings/'+s.id).delete();await book()},c);
+      else btn('احجز',async()=>{try{await db.doc('bookings/'+s.id).set({uid,name:me.name})}catch(e){return say('الميعاد ده محجوز')}await book();say('اتحجز ✅')},c);
+    });
+  };
+  pick.onchange=draw;draw();
+};
