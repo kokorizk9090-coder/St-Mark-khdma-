@@ -42,7 +42,6 @@ const parentDash10=parentDash;parentDash=async()=>{await parentDash10();btn('�
 for(let i=setTimeout(()=>{});i;i--)clearTimeout(i);
 if(me&&uid)home();
 setTimeout(()=>document.getElementById('splash').style.display='none',2000);
-
 // قايمة ⋮ وأسئلة لكل دور
 const sheetBox=()=>{document.querySelector('body>.sheet.menu')?.remove();return add('div','',document.body,'sheet menu')};
 const dots=add('button','⋮',document.body);
@@ -71,3 +70,27 @@ bot.onclick=()=>{
   [...(BY_ROLE[role]||[]),...COMMON].forEach(([q,a])=>btn(q,()=>{answer.textContent=a;s.scrollTop=0},s,'alt'));
   btn('إغلاق',()=>s.remove(),s);
 };
+
+// تنبيه الغياب للخادم ورسالة واتساب ثابتة
+const absentMsg=n=>`سلام ونعمة يا ${n}، أنا لاحظت إنك كنت غايب المرة اللي فاتت، ممكن أعرف غبت ليه؟ وحشتنا 🙏`;
+const links14=links;
+links=(k,box)=>{
+  links14(k,box);
+  if(!k.miss||!k.phone)return;
+  box.querySelectorAll('a[href^="https://wa.me"]').forEach(a=>a.href=wa(k.phone)+'?text='+encodeURIComponent(absentMsg(k.name)));
+};
+async function absents(){
+  const list=(await data()).filter(k=>k.miss>0);
+  clear();back(home);add('h3','🔔 الغايبين آخر مرة');
+  if(!list.length)add('div','مفيش غياب 🎉',view,'card');
+  list.forEach(k=>{const c=add('div',`${k.name}\nفصل ${className(k.classId)}\nغاب ${k.miss} مرة ورا بعض`,view,'card');links(k,c)});
+}
+const dash14=dash;
+dash=async()=>{
+  await dash14();
+  if(me.admin)return;
+  const n=(await data()).filter(k=>k.miss>0).length,h=view.querySelector('.hero');
+  if(!n||!h)return;
+  const b=btn(`🔔 فيه ${n} من فصلك غابوا`,absents,h,'alt');add('span',String(n),b,'badge');
+};
+if(me&&uid)home();
