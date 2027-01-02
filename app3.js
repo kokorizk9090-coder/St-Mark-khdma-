@@ -238,3 +238,98 @@ parentDash=async()=>{
     name.value=phone.value='';say('الطلب وصل للمسؤول');
   },box);
 };
+// إضافة 7: الاجتماعات والإضافات
+const approvedKids=async()=>(await all(me.admin||isAmin()?col('users'):mine('users'))).filter(u=>u.role==='kid'&&u.approved);
+const card=t=>add('div',t,view,'card');
+const say2=(box,t,p,msg)=>{if(!p)return;const a=add('a',t,add('div','',box));a.href=wa(p)+'?text='+encodeURIComponent(msg);a.target='_blank'};
+async function meetings(){
+  const list=await all(col('meetings'));
+  clear();back(home);add('h3','🤝 الاجتماعات');
+  if(me.admin){const n=field('اسم اجتماع جديد');btn('إضافة',async()=>{if(!n.value.trim())return;await col('meetings').add({name:n.value.trim()});await meetings()})}
+  list.forEach(g=>{const c=card(g.name);btn('تسجيل الحضور',()=>meeting(g),c);if(me.admin)danger('حذف',async()=>{await db.doc('meetings/'+g.id).delete();await meetings()},c)});
+}
+async function meeting(g){
+  await loadClasses();
+  const people=(await all(me.admin?col('users'):mine('users'))).filter(u=>u.approved&&(u.role==='kid'||me.admin&&u.role==='servant'));
+  clear();back(meetings);add('h3',g.name);
+  const cls=select('الفصل',Object.entries(classes).filter(([id])=>me.admin||id===me.classId)),date=field('التاريخ',today(),'date'),box=add('div');
+  const draw=async()=>{
+    const id=`g_${g.id}_${cls.value}_${date.value}`,old=await all(mine('records').where('lesson','==',id));
+    box.replaceChildren();const names=add('div','',box,'card'),on=new Set(old.filter(r=>r.here).map(r=>r.uid));
+    const list=people.filter(u=>u.classId===cls.value);
+    const show=()=>names.textContent=`الحاضرين (${on.size}): `+list.filter(u=>on.has(u.id)).map(u=>u.name).join('، ');
+    show();
+    list.forEach((u,i)=>{const h=field(`${i+1}. ${u.name} — حضر`,'','checkbox',add('div','',box,'card'));h.checked=on.has(u.id);
+      h.onchange=async()=>{try{
+        await db.doc('lessons/'+id).set({classId:cls.value,date:date.value,title:g.name,questions:[]});
+        await db.doc(`records/${id}_${u.id}`).set({uid:u.id,lesson:id,classId:cls.value,here:h.checked,title:g.name,date:date.value,answers:[],note:''});
+        h.checked?on.add(u.id):on.delete(u.id);show();
+      }catch(e){h.checked=!h.checked;say('متحفظش، جرّب تاني')}};
+    });
+  };
+  cls.onchange=date.onchange=draw;await draw();
+}
+async function myMeetings(id,name){
+  const r=(await all(col('records').where('uid','==',id))).filter(r=>r.lesson.startsWith('g_')).sort(byDate);
+  clear();back(home);add('h3','🤝 اجتماعات '+name);
+  if(!r.length)card('لسه مفيش');r.forEach(x=>card(`${x.title} — ${x.date}\n${x.here?'✅ حضر':'❌ غاب'}`));
+}
+async function greet(){
+  const kids=await data(),now=new Date(today());
+  clear();back(home);add('h3','🎂 أعياد ميلاد الأسبوع');
+  kids.filter(k=>{if(!k.birth)return false;const d=new Date(now.getFullYear()+k.birth.slice(4));if(d<now)d.setFullYear(d.getFullYear()+1);return d-now<=7*864e5}).forEach(k=>say2(card(`${k.name} (${k.birth.slice(5)})`),'💬 تهنئة',k.phone,`كل سنة وانت طيب يا ${k.name} 🎂`));
+  add('h3','💌 رسالة للغايبين');
+  kids.filter(k=>k.miss>0).forEach(k=>say2(card(k.name),'💬 ابعت',k.phone,`وحشتنا يا ${k.name}، مستنيينك الجمعة الجاية 🙏`));
+}
+async function summary(){
+  await loadClasses();
+  const users=(await all(col('users'))).filter(u=>u.approved),recs=await all(col('records')),mon=today().slice(0,7);
+  const kids=users.filter(u=>u.role==='kid');
+  clear();back(home);
+  stats([[kids.length,'مخدوم'],[users.filter(u=>u.role==='servant').length,'خادم']]);
+  Object.entries(classes).forEach(([id,n])=>{const r=recs.filter(x=>x.classId===id&&x.lesson.startsWith('m_')&&x.lesson.includes(mon));card(`🏫 ${n}\n⛪ قداس: ${r.filter(x=>x.mass).length}\n📖 مدارس أحد: ${r.filter(x=>x.school).length}\n(مرات الحضور الشهر ده)`)});
+  const since=new Date(Date.now()-28*864e5).toLocaleDateString('en-CA');
+  add('h3','بعيد من 4 أسابيع');
+  kids.filter(k=>!recs.some(r=>r.uid===k.id&&r.here&&r.lesson.slice(-10)>=since)).forEach(k=>card(`${k.name} — ${className(k.classId)}\n${k.phone||''}`));
+}
+async function confessAdmin(){
+  const slots=(await all(col('slots'))).sort((a,b)=>a.at.localeCompare(b.at)),books=await all(col('bookings'));
+  clear();back(home);
+  const at=field('ميعاد جديد','','datetime-local');btn('إضافة',async()=>{if(!at.value)return;await col('slots').add({at:at.value});await confessAdmin()});
+  slots.forEach(s=>{const c=card(`${s.at.replace('T',' ')}\n${books.find(b=>b.id===s.id)?.name||'متاح'}`);danger('حذف',async()=>{await db.doc('bookings/'+s.id).delete().catch(()=>{});await db.doc('slots/'+s.id).delete();await confessAdmin()},c)});
+}
+async function book(){
+  const slots=(await all(col('slots'))).filter(s=>s.at.slice(0,10)>=today()).sort((a,b)=>a.at.localeCompare(b.at));
+  const own=await all(col('bookings').where('uid','==',uid));
+  clear();back(home);add('h3','⛪ مواعيد الاعتراف');
+  if(!slots.length)card('لسه مفيش مواعيد');
+  slots.forEach(s=>{const c=card(s.at.replace('T',' '));
+    if(own.some(b=>b.id===s.id))danger('إلغاء حجزي',async()=>{await db.doc('bookings/'+s.id).delete();await book()},c);
+    else btn('احجز',async()=>{try{await db.doc('bookings/'+s.id).set({uid,name:me.name})}catch(e){return say('الميعاد ده محجوز')}await book()},c)});
+}
+async function trips(kid){
+  const list=(await getNews(kid?kid.classId:me.classId)).filter(x=>x.type.includes('نشاط'));
+  const oks=kid?await all(col('consents').where('parent','==',uid)):await all(mine('consents'));
+  clear();back(home);add('h3','🚌 موافقات الرحلات');
+  list.forEach(x=>{const c=card(x.text+'\n'+(x.when||''));
+    if(kid){const id=x.id+'_'+kid.id;if(oks.some(o=>o.id===id))add('div','✅ وافقت',c);else btn('أوافق على اشتراك '+kid.name,async()=>{await db.doc('consents/'+id).set({parent:uid,child:kid.id,name:kid.name,news:x.id,classId:kid.classId});await trips(kid)},c)}
+    else add('div','الموافقين: '+oks.filter(o=>o.news===x.id).map(o=>o.name).join('، '),c)});
+}
+const dash4=dash;
+dash=async()=>{await dash4();extra('🤝','الاجتماعات',meetings);extra('🎂','أعياد الميلاد والافتقاد',greet);extra('🚌','موافقات الرحلات',()=>trips());if(me.admin){extra('📊','ملخص أبونا',summary);extra('🕯️','مواعيد الاعتراف',confessAdmin)}};
+const kidDash4=kidDash;
+kidDash=async()=>{await kidDash4();extra('🤝','اجتماعاتي',()=>myMeetings(uid,me.name));extra('🕯️','حجز اعتراف',book)};
+const aminDash4=aminDash;
+aminDash=async()=>{
+  await aminDash4();btn('📊 مقارنة الفصول والمتابعة',async()=>{
+    await summary();add('h3','متابعة الافتقاد');
+    for(const [id,n] of Object.entries(classes)){const k=(await all(col('users').where('classId','==',id))).filter(u=>u.role==='kid'&&u.approved);let done=0;for(const u of k){try{if((await getDoc('followups/'+u.id))?.visits?.some(d=>d.startsWith(today().slice(0,7))))done++}catch(e){}}card(`${n}: اتفقد ${done} من ${k.length} الشهر ده`)}
+  });
+};
+const parentDash4=parentDash;
+parentDash=async()=>{
+  await parentDash4();
+  for(const id of (await getDoc('links/'+uid))?.ids||[]){const u=await getDoc('users/'+id);if(!u)continue;const k={...u,id};
+    const last=(await all(col('records').where('uid','==',id))).filter(r=>r.lesson.startsWith('m_')).sort((a,b)=>b.lesson.slice(-10).localeCompare(a.lesson.slice(-10)))[0];
+    const c=card(k.name+(last&&!last.here?`\n⚠️ غاب يوم ${last.lesson.slice(-10)}`:''));btn('🤝 الاجتماعات',()=>myMeetings(id,k.name),c);btn('🚌 موافقات الرحلات',()=>trips(k),c,'alt')}
+};
