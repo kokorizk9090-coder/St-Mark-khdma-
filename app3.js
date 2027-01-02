@@ -333,3 +333,60 @@ parentDash=async()=>{
     const last=(await all(col('records').where('uid','==',id))).filter(r=>r.lesson.startsWith('m_')).sort((a,b)=>b.lesson.slice(-10).localeCompare(a.lesson.slice(-10)))[0];
     const c=card(k.name+(last&&!last.here?`\n⚠️ غاب يوم ${last.lesson.slice(-10)}`:''));btn('🤝 الاجتماعات',()=>myMeetings(id,k.name),c);btn('🚌 موافقات الرحلات',()=>trips(k),c,'alt')}
 };
+// إضافة 8: كود الفصل، سبب الرفض، تقرير الخدام
+const register8=register;
+register=role=>{
+  register8(role);
+  if(!inClass(role))return;
+  const sel=view.querySelector('select'),box=document.createElement('div');sel.parentElement.before(box);
+  const code=field('كود الفصل (لو معاك)','','text',box);
+  code.oninput=async()=>{
+    const c=(await all(col('classes'))).find(c=>c.code&&c.code===code.value.trim());
+    if(c){sel.value=c.id;sel.dispatchEvent(new Event('input',{bubbles:true}));say('✅ فصل '+c.name)}
+  };
+};
+const classList8=classList;
+classList=async()=>{
+  await classList8();
+  const list=await all(col('classes')),cards=[...view.querySelectorAll('.card')];
+  Object.keys(classes).forEach((id,i)=>{
+    const code=field('كود الفصل',list.find(c=>c.id===id)?.code,'text',cards[i]);
+    btn('حفظ الكود',async()=>{
+      const v=code.value.trim();
+      if(v&&list.some(c=>c.id!==id&&c.code===v))return say('الكود ده مستخدم لفصل تاني');
+      await db.doc('classes/'+id).update({code:v});await classList();say('الكود اتحفظ ✅');
+    },cards[i],'alt');
+  });
+};
+changes=async()=>{
+  const list=await all(col('changes'));
+  const users=Object.fromEntries((await all(col('users'))).map(u=>[u.id,u]));
+  await loadClasses();clear();back(home);
+  if(!list.length)card('مفيش طلبات تعديل');
+  list.forEach(r=>{
+    const u=users[r.id]||{},show=(k,v)=>k==='classId'?className(v):v||'—';
+    const c=card([r.who+' ('+r.date+')',...Object.entries(r.want).map(([k,v])=>`${label[k]}: ${show(k,u[k])} ← ${show(k,v)}`)].join('\n'));
+    const end=async note=>{await db.doc('users/'+r.id).update(note);await db.doc('changes/'+r.id).delete();await changes()};
+    btn('موافقة وتطبيق',async()=>{const ok={rejectNote:''};for(const k in label)if(k in r.want)ok[k]=r.want[k];await end(ok)},c);
+    const why=field('سبب الرفض (اختياري)','','text',c);
+    danger('رفض',()=>end({rejectNote:`طلب التعديل اترفض (${today()}) ${why.value.trim()}`}),c);
+  });
+};
+const profile8=profile;
+profile=async()=>{await profile8();if(me?.rejectNote&&!me.admin){const d=add('div','⚠️ '+me.rejectNote,view,'card');view.prepend(d)}};
+async function servantReport(){
+  await loadClasses();
+  const users=(await all(col('users'))).filter(u=>u.approved),recs=await all(col('records')),mon=today().slice(0,7);
+  const done={};
+  for(const k of users.filter(u=>u.role==='kid')){try{done[k.id]=(await getDoc('followups/'+k.id))?.visits?.some(d=>d.startsWith(mon))}catch(e){}}
+  clear();back(home);add('h3','📋 تقرير الخدام — الشهر ده');
+  users.filter(u=>u.role==='servant').forEach(s=>{
+    const m=recs.filter(r=>r.uid===s.id&&r.here&&r.lesson.startsWith('g_')&&r.date?.startsWith(mon)).length;
+    const kids=users.filter(u=>u.role==='kid'&&u.classId===s.classId);
+    card(`${s.name} — ${className(s.classId)}\n🤝 حضر اجتماعات: ${m}\n📞 اتفقد من فصله: ${kids.filter(k=>done[k.id]).length} من ${kids.length}`);
+  });
+}
+const dash8=dash;
+dash=async()=>{await dash8();if(me.admin)extra('📋','تقرير الخدام',servantReport)};
+const aminDash8=aminDash;
+aminDash=async()=>{await aminDash8();btn('📋 تقرير الخدام',servantReport)};
