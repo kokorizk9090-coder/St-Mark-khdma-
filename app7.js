@@ -107,3 +107,6 @@ book=async()=>{
   };
   pick.onchange=draw;draw();
 };
+for(let i=setTimeout(()=>{});i;i--)clearTimeout(i);
+if(me&&uid)home();
+setTimeout(()=>document.getElementById('splash').style.display='none',1500);
