@@ -77,6 +77,7 @@ dash=async()=>{await dash7();extra('✉️','رسالة لأشخاص',direct);if
 const priestDash7=priestDash;
 priestDash=async()=>{await priestDash7();const b=[...view.querySelectorAll('.tiles button')].find(b=>b.textContent.includes('متابعة الافتقاد'));if(b)b.onclick=asBoss(follow)};
 setTimeout(()=>{if(me&&uid)home()},6500);
+
 // إضافة 11: كل أب كاهن بمواعيده ومكانه، والمخدوم يختار
 const when=s=>s.at.replace('T',' ')+(s.place?'\n📍 '+s.place:'')+(s.priest?'\n⛪ '+s.priest:'');
 const byAt=(a,b)=>a.at.localeCompare(b.at);
@@ -107,6 +108,3 @@ book=async()=>{
   };
   pick.onchange=draw;draw();
 };
-for(let i=setTimeout(()=>{});i;i--)clearTimeout(i);
-if(me&&uid)home();
-setTimeout(()=>document.getElementById('splash').style.display='none',1500);
