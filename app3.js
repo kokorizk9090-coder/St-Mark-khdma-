@@ -136,3 +136,105 @@ home=async()=>{
 };
 if(me&&uid)home();
 add('style','html,body{overflow-x:hidden}main{width:100%}.tiles{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.tiles button{min-width:0;width:100%}',document.head);
+// إضافة 4: بيانات التسجيل والصورة وعلامة الإشعارات
+add('style','.badge{display:inline-block;background:#e11;color:#fff;border-radius:20px;min-width:28px;padding:0 8px;font-size:16px;margin-inline-start:6px;border:2px solid #fff}',document.head);
+let extras=null;
+const register0=register;
+register=role=>{
+  register0(role);
+  const done=[...view.children].find(b=>b.textContent.startsWith('إتمام'));
+  const box=document.createElement('div');done.before(box);
+  let father,share,birth;
+  if(role==='kid'){
+    birth=field('تاريخ الميلاد','','date',box);
+    father=field('اسم أب الاعتراف (ممكن تسيبه فاضي)','','text',box);
+    share=field('السماح لخادمي يشوف متابعة الاعتراف','','checkbox',box);
+  }
+  const pic=field('صورتك (اختياري)','','file',box);pic.accept='image/*';
+  extras=async()=>{
+    const d={};
+    if(birth?.value)d.birth=birth.value;
+    if(pic.files[0]){try{d.photo=await shrink(pic.files[0])}catch(e){}}
+    if(Object.keys(d).length)await db.doc('users/'+uid).update(d);
+    if(father&&(father.value.trim()||share.checked)){
+      const u=(await db.doc('users/'+uid).get()).data();
+      await db.doc('confession/'+uid).set({father:father.value.trim(),last:'',share:share.checked,classId:u.classId});
+    }
+  };
+};
+const start0=start;
+start=async()=>{
+  if(extras&&registering){
+    const save=extras;extras=null;
+    try{await save()}catch(e){say('الحساب اتعمل، بس فيه بيانات متحفظتش. ضيفها من حسابك')}
+  }
+  await start0();
+};
+const badge=(text,n)=>{const b=[...view.querySelectorAll('.tiles button')].find(b=>b.textContent.includes(text));if(b&&n)add('span',String(n),b,'badge')};
+const dash1=dash;
+dash=async()=>{
+  await dash1();
+  if(!me.admin)return;
+  const waiting=(await all(col('users').where('approved','==',false))).filter(u=>!u.admin).length;
+  const edits=(await all(col('changes'))).length;
+  badge('الطلبات والأعضاء',waiting);badge('طلبات التعديل',edits);
+  const h=view.querySelector('.hero');
+  if(h&&waiting+edits){const b=btn('📥 عندك طلبات جديدة',people,h,'alt');add('span',String(waiting+edits),b,'badge')}
+};
+const parentDash1=parentDash;
+parentDash=async()=>{
+  await parentDash1();
+  const ids=[...((await getDoc('links/'+uid))?.classes||[]),'all'];
+  const list=await all(col('news').where('classId','in',ids.slice(0,10)));
+  const n=list.filter(x=>x.at>+(localStorage.getItem('seen'+uid)||0)).length;
+  const b=btn('🔔 الإشعارات',async()=>{
+    localStorage.setItem('seen'+uid,Date.now());clear();back(home);
+    if(!list.length)add('div','لا توجد إشعارات جديدة حالياً',view,'card');
+    list.sort((a,b)=>b.at-a.at).forEach(x=>add('div',[x.type,x.text,x.when].filter(Boolean).join('\n'),view,'card'));
+  },view.querySelector('.hero'),'alt');
+  if(n)add('span',String(n),b,'badge');
+};
+const aminDash1=aminDash;
+aminDash=async()=>{await aminDash1();await bell('all')};
+
+// إضافة 5: علامة الرسائل، المسؤولين، خانتين لربط الابن
+const OWNER='kokorizk9090@gmail.com';
+const msgBadge=async()=>{
+  const n=(await getNews(me.classId)).filter(x=>x.at>+(localStorage.getItem('seen'+uid)||0)).length;
+  badge('رسائل',n);
+};
+const kidDash2=kidDash;
+kidDash=async()=>{await kidDash2();await msgBadge()};
+async function admins(){
+  const users=(await all(col('users'))).filter(u=>u.approved||u.admin).filter(u=>u.id!==uid);
+  clear();back(home);
+  add('h3','المسؤولين معاك');
+  users.filter(u=>u.admin).forEach(u=>{
+    const c=add('div',u.name+' '+(u.phone||''),view,'card');
+    danger('شيل الصلاحية',async()=>{await db.doc('users/'+u.id).update({admin:false});await admins()},c);
+  });
+  const pick=select('ضيف مسؤول جديد',[['','اختار الاسم'],...users.filter(u=>!u.admin).map(u=>[u.id,`${u.name} (${roles[u.role]})`])]);
+  danger('خليه مسؤول',async()=>{if(!pick.value)return say('اختار الاسم');await db.doc('users/'+pick.value).update({admin:true,approved:true});await admins()});
+}
+const dash2=dash;
+dash=async()=>{
+  await dash2();
+  if(auth.currentUser.email===OWNER)extra('👑','المسؤولين',admins);
+  await msgBadge();
+};
+const parentDash2=parentDash;
+parentDash=async()=>{
+  await parentDash2();
+  const old=[...view.querySelectorAll('label')].find(l=>l.textContent.startsWith('ربط ابن'));
+  const send=[...view.querySelectorAll('button')].find(b=>b.textContent==='إرسال طلب الربط');
+  if(!old||!send)return;
+  old.remove();
+  const box=document.createElement('div');send.before(box);send.remove();
+  add('h3','ربط ابن',box);
+  const name=field('اسم الابن','','text',box),phone=field('رقم موبايل الابن','','tel',box);
+  btn('إرسال طلب الربط',async()=>{
+    if(!name.value.trim()||!phone.value.trim())return say('اكتب الاسم والرقم');
+    await db.doc('links/'+uid).set({want:`${name.value.trim()} - ${phone.value.trim()}`},{merge:true});
+    name.value=phone.value='';say('الطلب وصل للمسؤول');
+  },box);
+};
