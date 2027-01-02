@@ -66,3 +66,31 @@ new MutationObserver(()=>view.querySelectorAll('.pct,.stats div').forEach(e=>{
   const [bg,fg]=tone(+m[1]);e.style.background=bg;e.style.color=fg;
 })).observe(view,{childList:true,subtree:true,characterData:true});
 setTimeout(()=>{if(me&&uid)home()},3500);
+// إضافة 10: أدمن ⇄ خادم، وصلاحيات المسؤولين
+const realAdmin=async()=>(await getDoc('users/'+uid))?.admin===true;
+const mode=()=>localStorage.getItem('mode'+uid);
+admins=async()=>{
+  const users=(await all(col('users'))).filter(u=>(u.approved||u.admin)&&u.id!==uid&&!u.owner);
+  clear();back(home);add('h3','👑 المسؤولين');
+  users.filter(u=>u.admin).forEach(u=>{const c=add('div',u.name+' '+(u.phone||''),view,'card');danger('شيل الصلاحية',async()=>{await db.doc('users/'+u.id).update({admin:false});await admins()},c)});
+  const pick=select('ضيف مسؤول جديد',[['','اختار الاسم'],...users.filter(u=>!u.admin).map(u=>[u.id,`${u.name} (${roles[u.role]})`])]);
+  danger('خليه مسؤول',async()=>{if(!pick.value)return say('اختار الاسم');await db.doc('users/'+pick.value).update({admin:true,approved:true});await admins()});
+};
+async function myModes(){
+  await loadClasses();clear();back(home);add('h3','🔁 حساباتي');
+  if(mode())btn('👑 حوّل لأدمن',async()=>{localStorage.removeItem('mode'+uid);await home()});
+  const cls=select('أشتغل كخادم في فصل',Object.entries(classes),mode());
+  btn('📋 حوّل لخادم',async()=>{if(!cls.value)return say('اعمل فصل الأول');localStorage.setItem('mode'+uid,cls.value);await home()});
+  btn('🔄 حسابات تانية على الجهاز',accounts,view,'alt');
+}
+const dashB=dash;
+dash=async()=>{
+  const boss=auth.currentUser.email===OWNER;
+  if(boss&&me.admin&&!me.owner){await db.doc('users/'+uid).update({owner:true}).catch(()=>{});me.owner=true}
+  const real=me.admin||await realAdmin();
+  if(real&&classes[mode()])me={...me,admin:false,role:'servant',approved:true,classId:mode()};
+  await dashB();
+  if(!real)return;
+  if(me.admin&&!boss)extra('👑','المسؤولين',admins);
+  btn('🔁 حساباتي (أدمن / خادم)',myModes);
+};
