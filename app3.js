@@ -390,3 +390,58 @@ const dash8=dash;
 dash=async()=>{await dash8();if(me.admin)extra('📋','تقرير الخدام',servantReport)};
 const aminDash8=aminDash;
 aminDash=async()=>{await aminDash8();btn('📋 تقرير الخدام',servantReport)};
+// إضافة 9: التشجيع، توزيع الافتقاد، الكشف، جدول الخدام، التسميع
+add('style','table{width:100%;border-collapse:collapse;background:#fff}td,th{border:1px solid #999;padding:4px;text-align:center}@media print{header,#msg,button,label,.noprint{display:none!important}body{background:#fff}main{max-width:none}}',document.head);
+async function byClass(title,draw){
+  await loadClasses();clear();back(home);add('h3',title);
+  const cls=select('الفصل',Object.entries(classes).filter(([id])=>me.admin||id===me.classId)),box=add('div');
+  const run=async()=>{box.replaceChildren();if(!cls.value)return;try{await draw(cls.value,box)}catch(e){say('حصلت مشكلة: '+(e.code||e.message))}};
+  cls.onchange=run;await run();
+}
+const inCls=async(name,id)=>all(col(name).where('classId','==',id));
+const kidsOf=async id=>(await inCls('users',id)).filter(u=>u.role==='kid'&&u.approved).sort((a,b)=>a.name.localeCompare(b.name,'ar'));
+const points=r=>r.reduce((s,x)=>s+(x.lesson.startsWith('m_')?(x.mass?10:0)+(x.school?10:0):x.here?(x.lesson.startsWith('v_')?15:5):0),0);
+const thisMonth=r=>r.filter(x=>x.lesson.slice(-10,-3)===today().slice(0,7));
+const board=()=>byClass('🏆 لوحة التشجيع (الشهر ده)',async(id,box)=>{
+  const kids=await kidsOf(id),recs=thisMonth(await inCls('records',id));
+  kids.map(k=>({k,p:points(recs.filter(r=>r.uid===k.id))})).sort((a,b)=>b.p-a.p).forEach((x,i)=>add('div',`${['🥇','🥈','🥉'][i]||i+1+'.'} ${x.k.name} — ${x.p} نقطة`,box,'card'));
+  add('div','قداس 10، مدارس أحد 10، اجتماع 5، تسميع الآية 15',box,'card');
+});
+const recite=()=>byClass('✨ تسميع آية الأسبوع',async(id,box)=>{
+  const d=new Date(today());d.setDate(d.getDate()-(d.getDay()+2)%7);
+  const week=d.toLocaleDateString('en-CA'),lesson=`v_${id}_${week}`;
+  const kids=await kidsOf(id),done=(await inCls('records',id)).filter(r=>r.lesson===lesson&&r.here).map(r=>r.uid);
+  add('div',(verses[id]||'لسه مفيش آية')+'\nأسبوع '+week,box,'card');
+  kids.forEach(k=>{const h=field(k.name+' — سمّعها','','checkbox',add('div','',box,'card'));h.checked=done.includes(k.id);
+    h.onchange=async()=>{try{await db.doc(`records/${lesson}_${k.id}`).set({uid:k.id,lesson,classId:id,here:h.checked,answers:[],note:''})}catch(e){h.checked=!h.checked;say('متحفظش')}}});
+});
+const share=()=>byClass('🤲 توزيع الافتقاد',async(id,box)=>{
+  const users=await inCls('users',id),kids=await kidsOf(id),list=await inCls('assign',id);
+  const servants=users.filter(u=>u.role==='servant'&&u.approved);
+  if(!servants.length)return add('div','مفيش خدام متفعّلين في الفصل',box,'card');
+  const save=(k,s)=>db.doc('assign/'+k).set({classId:id,servant:s});
+  btn('🔀 وزّع بالتساوي',async()=>{await Promise.all(kids.map((k,i)=>save(k.id,servants[i%servants.length].id)));await share()},box);
+  kids.forEach(k=>{const c=add('div','',box,'card'),now=list.find(a=>a.id===k.id)?.servant||'';
+    const s=select(k.name,[['','مش متوزع'],...servants.map(x=>[x.id,x.name])],now);c.append(s.parentElement);
+    s.onchange=async()=>{await save(k.id,s.value);say('اتحفظ ✅')};
+    if(now===uid)add('b','⭐ عليك',c);links(k,c)});
+});
+const sheetPrint=()=>byClass('🖨️ كشف الفصل',async(id,box)=>{
+  const kids=await kidsOf(id),recs=await inCls('records',id),days=fridays(today().slice(0,7));
+  add('div',`فصل ${className(id)} — شهر ${today().slice(0,7)} (ق: قداس، م: مدارس أحد)`,box);
+  const t=add('table','',box),head=add('tr','',t);['م','الاسم',...days.map(d=>+d.slice(8))].forEach(x=>add('th',String(x),head));
+  kids.forEach((k,i)=>{const row=add('tr','',t);add('td',String(i+1),row);add('td',k.name,row);
+    days.forEach(d=>{const r=recs.find(r=>r.uid===k.id&&r.lesson===`m_${id}_${d}`);add('td',(r?.mass?'ق ':'')+(r?.school?'م':''),row)})});
+  btn('🖨️ طباعة / حفظ PDF',()=>window.print(),box);
+});
+const duty=()=>byClass('📅 جدول الخدام',async(id,box)=>{
+  const list=(await inCls('duty',id)).sort((a,b)=>a.date.localeCompare(b.date));
+  const servants=(await inCls('users',id)).filter(u=>u.role==='servant'&&u.approved).map(u=>[u.name,u.name]);
+  const date=field('الجمعة','','date',box),l=select('عليه الدرس',servants),v=select('عليه الافتقاد',servants);box.append(l.parentElement,v.parentElement);
+  btn('إضافة',async()=>{if(!date.value||!l.value)return say('اختار التاريخ والخادم');await db.doc(`duty/${id}_${date.value}`).set({classId:id,date:date.value,lesson:l.value,visit:v.value});await duty()},box);
+  list.filter(x=>x.date>=today()).forEach(x=>{const c=add('div',`${x.date}\n📖 الدرس: ${x.lesson}\n📞 الافتقاد: ${x.visit}`,box,'card');danger('حذف',async()=>{await db.doc('duty/'+x.id).delete();await duty()},c)});
+});
+const dash9=dash;
+dash=async()=>{await dash9();[['🏆','لوحة التشجيع',board],['🤲','توزيع الافتقاد',share],['🖨️','كشف الفصل',sheetPrint],['📅','جدول الخدام',duty],['✨','تسميع الآية',recite]].forEach(x=>extra(...x))};
+const kidDash9=kidDash;
+kidDash=async()=>{await kidDash9();const p=points(thisMonth(await ofUser('records',uid)));extra('🏆',`نقاطي: ${p}`,()=>say(`جمعت ${p} نقطة الشهر ده، برافو! 👏`))};
