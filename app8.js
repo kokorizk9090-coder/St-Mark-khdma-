@@ -94,3 +94,49 @@ dash=async()=>{
   const b=btn(`🔔 فيه ${n} من فصلك غابوا`,absents,h,'alt');add('span',String(n),b,'badge');
 };
 if(me&&uid)home();
+// الافتقاد من أول غيبة، وعلامات حمرا تلقائية على المربعات
+const lastDay=k=>k.last?k.last.lesson.slice(-10):'';
+const withVisits=async()=>Promise.all((await data()).map(async k=>{const f=await getDoc('followups/'+k.id).catch(()=>null)||{};return {...k,f,done:(f.visits||[]).some(d=>d>=lastDay(k))}}));
+visits=async done=>{
+  const list=(await withVisits()).filter(k=>k.miss>0&&k.done===done);
+  clear();back(home);
+  const t=add('div','',view,'stats');
+  [['محتاج افتقاد',false],['تم الافتقاد',true]].forEach(([n,v])=>btn(n,()=>visits(v),add('div','',t),v===done?'':'alt'));
+  list.forEach(k=>{const c=add('div',`${k.name}\nغاب ${k.miss} مرة`,view,'card');links(k,c);btn('تسجيل / عرض',()=>sheet(k),c,'alt')});
+  if(!list.length)add('div',done?'لسه مفيش':'مفيش حد محتاج افتقاد 🎉',view,'card');
+};
+const seenKey=t=>'seenTile'+uid+t;
+const ids=async q=>(await all(q)).map(x=>x.id);
+function tileBadge(label,n,onOpen){
+  const b=[...view.querySelectorAll('.tiles button')].find(b=>b.textContent.split('\n').pop().replace(/\d+$/,'').trim()===label);
+  if(!b)return;
+  b.querySelector('.badge')?.remove();
+  if(n)add('span',String(n),b,'badge');
+  if(onOpen){const old=b.onclick;b.onclick=e=>{onOpen();return old.call(b,e)}}
+}
+async function fresh(label,get){
+  try{const now=await get(),seen=JSON.parse(localStorage.getItem(seenKey(label))||'[]');
+    tileBadge(label,now.filter(i=>!seen.includes(i)).length,()=>localStorage.setItem(seenKey(label),JSON.stringify(now)))}catch(e){}
+}
+const countTile=async(label,get)=>{try{tileBadge(label,await get())}catch(e){}};
+const dash15=dash;
+dash=async()=>{
+  await dash15();
+  await countTile('الافتقاد',async()=>(await withVisits()).filter(k=>k.miss>0&&!k.done).length);
+  await fresh('طلبات الصلاة',()=>ids(mine('prayers')));
+  await fresh('الرحلات والأنشطة',()=>ids(me.admin?col('trips'):col('trips').where('status','==','ok').where('classId','in',[me.classId,'all'])));
+  if(!me.admin)await countTile('التكليفات',async()=>(await all(col('tasks').where('servant','==',uid))).filter(t=>!t.done).length);
+  if(me.admin){
+    await countTile('التحضيرات الواردة',async()=>(await all(col('preps').where('status','==','sent'))).length);
+    await fresh('مواعيد الاعتراف',()=>ids(col('bookings')));
+    await countTile('ربط أولياء الأمور',async()=>(await all(col('links'))).filter(l=>l.want&&!(l.ids||[]).length).length);
+  }
+};
+const kidDash15=kidDash;
+kidDash=async()=>{
+  await kidDash15();
+  await fresh('الدروس',()=>ids(mine('lessons')));
+  await countTile('الأسئلة',async()=>{const a=(await ofUser('answers',uid)).map(x=>x.lesson);return (await all(mine('lessons'))).filter(l=>l.questions?.length&&!a.includes(l.id)).length});
+  await fresh('الرحلات والأنشطة',()=>ids(col('trips').where('status','==','ok').where('classId','in',[me.classId,'all'])));
+};
+if(me&&uid)home();
